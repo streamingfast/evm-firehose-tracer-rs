@@ -451,6 +451,7 @@ fn test_non_empty_bloom_for_transaction_with_logs() {
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     };
 
     let mut tester = TracerTester::new();
@@ -512,6 +513,7 @@ fn test_bloom_preserved_from_receipt_input() {
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     };
 
     let mut tester = TracerTester::new();

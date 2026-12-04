@@ -150,6 +150,7 @@ pub fn success_receipt(gas_used: u64) -> ReceiptData {
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     }
 }
 
@@ -165,6 +166,7 @@ pub fn failed_receipt(gas_used: u64) -> ReceiptData {
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     }
 }
 
@@ -290,6 +292,7 @@ pub fn receipt_with_logs(gas_used: u64, logs: Vec<LogData>) -> ReceiptData {
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     }
 }
 
@@ -305,6 +308,7 @@ pub fn failed_receipt_with_logs(gas_used: u64, logs: Vec<LogData>) -> ReceiptDat
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     }
 }
 
@@ -326,6 +330,7 @@ pub fn receipt_at(
         blob_gas_used: 0,
         blob_gas_price: None,
         state_root: None,
+        morph_trx_output: None,
     }
 }
 

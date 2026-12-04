@@ -71,6 +71,8 @@ fn flash_tx(nonce: u64, hash_byte: u8) -> TxEvent {
         blob_hashes: vec![],
         set_code_authorizations: vec![],
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 

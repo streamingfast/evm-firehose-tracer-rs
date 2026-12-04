@@ -415,6 +415,8 @@ impl Tracer {
             blob_hashes: Vec::new(),
             set_code_authorizations: Vec::new(),
             account_abstraction_trx_input: None,
+            morph_trx_input: None,
+            morph_l1_message_trx_input: None,
         };
 
         self.on_tx_start(tx_event, None);
@@ -480,6 +482,7 @@ impl Tracer {
             blob_gas_used: 0,
             blob_gas_price: None,
             state_root: Some(block_root.0.to_vec().into()),
+            morph_trx_output: None,
         };
 
         self.on_tx_end(Some(&receipt), None);
@@ -768,6 +771,8 @@ impl Tracer {
             TxType::AccountAbstraction => Type::TrxTypeAccountAbstraction as i32,
             TxType::OptimismPostExec => Type::TrxTypeOptimismPostExec as i32,
             TxType::OptimismDeposit => Type::TrxTypeOptimismDeposit as i32,
+            TxType::Morph => Type::TrxTypeMorph as i32,
+            TxType::MorphL1Message => Type::TrxTypeMorphL1Message as i32,
         };
 
         // Convert access list to protobuf format
@@ -874,6 +879,8 @@ impl Tracer {
             blob_gas_fee_cap: event.blob_gas_fee_cap.and_then(utils::u256_to_protobuf),
             blob_hashes,
             set_code_authorizations,
+            morph_trx_input: event.morph_trx_input,
+            morph_l1_message_trx_input: event.morph_l1_message_trx_input,
             account_abstraction_trx_input: event.account_abstraction_trx_input,
             index: event.index,
             ..Default::default()
@@ -1442,7 +1449,7 @@ impl Tracer {
             logs: Vec::new(),
             blob_gas_used: None,
             blob_gas_price: None,
-            morph_trx_output: None,
+            morph_trx_output: receipt.morph_trx_output.clone(),
             account_abstraction_trx_output: None,
         };
 
@@ -2360,6 +2367,8 @@ impl Tracer {
             // EIP-7928: Amsterdam block access list
             block_access_list_hash: block.block_access_list_hash.map(|hash| hash.0.to_vec()),
             block_access_list_rlp: block.block_access_list_rlp.clone(),
+            // Morph-specific: Next L1 message queue index
+            morph_next_l1_msg_index: block.morph_next_l1_msg_index,
             ..Default::default()
         }
     }
