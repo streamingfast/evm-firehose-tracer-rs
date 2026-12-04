@@ -242,6 +242,7 @@ fn test_blob_transaction_with_blob_gas() {
         blob_gas_used,
         blob_gas_price: Some(blob_gas_price),
         state_root: None,
+        morph_trx_output: None,
     };
 
     let mut tester = TracerTester::new();

@@ -10,7 +10,9 @@ use std::fmt::Display;
 use alloy_primitives::{Address, Bloom, Bytes, TxHash, B256, U256};
 use num_enum::TryFromPrimitive;
 
-use crate::pb::sf::ethereum::r#type::v2::AccountAbstractionTrxInput;
+use crate::pb::sf::ethereum::r#type::v2::{
+    AccountAbstractionTrxInput, MorphL1MessageTrxInput, MorphTrxInput, MorphTrxOutput,
+};
 
 /// BlockEvent contains the data needed for OnBlockStart
 #[derive(Debug, Clone, Default)]
@@ -83,6 +85,9 @@ pub struct BlockData {
     // EIP-7928: Amsterdam block access list
     pub block_access_list_hash: Option<B256>, // Hash the block header commits to (None for pre-Amsterdam blocks)
     pub block_access_list_rlp: Option<Vec<u8>>, // RLP-encoded full access list, experimental/measurement-only
+
+    // Morph-specific: Next L1 message queue index
+    pub morph_next_l1_msg_index: Option<u64>,
 }
 
 impl BlockData {
@@ -203,13 +208,19 @@ pub struct TxEvent {
     // `AccountAbstractionCallInput.call_index` left at 0: the tracer links each signed call to the
     // call that executed it when the transaction ends.
     pub account_abstraction_trx_input: Option<AccountAbstractionTrxInput>,
+
+    // Morph-specific transaction fields (MorphTx 0x7f and L1 message 0x7e)
+    pub morph_trx_input: Option<MorphTrxInput>,
+    pub morph_l1_message_trx_input: Option<MorphL1MessageTrxInput>,
 }
 
-/// TxType represents Ethereum transaction types (EIP-2718 envelope types).
+/// TxType represents Ethereum transaction types (EIP-2718 envelope types and chain-specific types).
 ///
-/// Values match the type byte in the transaction envelope, as defined by each EIP.
+/// Standard Ethereum and Optimism values match their EIP-2718 type bytes; chain-specific types
+/// whose on-chain type bytes collide with other networks (such as Morph's 0x7e/0x7f) use their
+/// protobuf `TransactionTrace.Type` enum values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, TryFromPrimitive)]
-#[repr(u8)]
+#[repr(u16)]
 pub enum TxType {
     Legacy = 0,               // Pre-EIP-2718 legacy transaction
     AccessList = 1,           // EIP-2930 access list transaction
@@ -219,6 +230,26 @@ pub enum TxType {
     AccountAbstraction = 121, // Account abstraction transaction (EIP-8130 / EIP-8430 draft)
     OptimismPostExec = 125,   // Optimism post-exec system transaction (Lagoon)
     OptimismDeposit = 126,    // Optimism-specific transaction
+    Morph = 300,              // MorphTx (0x7f on chain)
+    MorphL1Message = 301,     // Morph L1 message (0x7e on chain)
+}
+
+impl TryFrom<u8> for TxType {
+    type Error = u8;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Legacy),
+            1 => Ok(Self::AccessList),
+            2 => Ok(Self::DynamicFee),
+            3 => Ok(Self::Blob),
+            4 => Ok(Self::SetCode),
+            121 => Ok(Self::AccountAbstraction),
+            125 => Ok(Self::OptimismPostExec),
+            126 => Ok(Self::OptimismDeposit),
+            other => Err(other),
+        }
+    }
 }
 
 impl Default for TxType {
@@ -238,6 +269,8 @@ impl Display for TxType {
             TxType::AccountAbstraction => "TrxAccountAbstraction",
             TxType::OptimismPostExec => "TrxOptimismPostExec",
             TxType::OptimismDeposit => "TrxOptimismDeposit",
+            TxType::Morph => "TrxMorph",
+            TxType::MorphL1Message => "TrxMorphL1Message",
         };
         write!(f, "{}", type_str)
     }
@@ -305,6 +338,7 @@ pub struct ReceiptData {
     pub blob_gas_used: u64,           // EIP-4844: Gas used for blob data
     pub blob_gas_price: Option<U256>, // EIP-4844: Price per unit of blob gas
     pub state_root: Option<Bytes>, // State root after transaction execution (for genesis blocks and pre-Byzantium)
+    pub morph_trx_output: Option<MorphTrxOutput>, // Morph-specific receipt fields (L1 fee, fee token rate/scale)
 }
 
 impl Default for ReceiptData {
@@ -319,6 +353,7 @@ impl Default for ReceiptData {
             blob_gas_used: 0,
             blob_gas_price: None,
             state_root: None,
+            morph_trx_output: None,
         }
     }
 }
@@ -441,6 +476,8 @@ impl TxEvent {
             blob_hashes: Vec::new(),
             set_code_authorizations: Vec::new(),
             account_abstraction_trx_input: None,
+            morph_trx_input: None,
+            morph_l1_message_trx_input: None,
         }
     }
 
@@ -468,6 +505,7 @@ impl ReceiptData {
             blob_gas_used: 0,
             blob_gas_price: None,
             state_root: None,
+            morph_trx_output: None,
         }
     }
 

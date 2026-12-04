@@ -322,6 +322,8 @@ fn test_zero_effective_gas_price_emitted_as_nil() {
             blob_hashes: vec![],
             set_code_authorizations: vec![],
             account_abstraction_trx_input: None,
+            morph_trx_input: None,
+            morph_l1_message_trx_input: None,
         }
     }
 
