@@ -234,6 +234,12 @@ pub enum TxType {
     MorphL1Message = 301,     // Morph L1 message (0x7e on chain)
 }
 
+/// Maps an EIP-2718 type byte to its [`TxType`].
+///
+/// Type bytes are chain-dependent: `0x7e` is [`TxType::OptimismDeposit`] here but also Morph's L1
+/// message, and Morph's MorphTx `0x7f` has no mapping. Integrations for Morph must therefore build
+/// [`TxType::Morph`] / [`TxType::MorphL1Message`] themselves (or go through `u16`) rather than
+/// parse the byte.
 impl TryFrom<u8> for TxType {
     type Error = u8;
 
