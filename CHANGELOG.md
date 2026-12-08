@@ -11,9 +11,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 * Detached transaction tracing, for integrations that execute the transactions of a block in parallel (reth's EIP-7928 block access list path):
   * `Tracer::detached` returns a tracer that shares this tracer's configuration, never prints, and traces transactions on its own thread: `on_block_start` with the block's event, then the transaction events, then `Tracer::on_tx_end_detached`, which completes the transaction like `on_tx_end` and returns the `TransactionTrace` instead of appending it to the block.
   * `Tracer::attach_transaction` appends such a trace to the block tracer's block at a `TransactionPlacement` (transaction index, block-cumulative gas, block-wide index of its first log, offset during a flashblock continuation as `on_tx_end` offsets a receipt): every ordinal is shifted to follow the block's last ordinal, and the receipt takes the block-cumulative values. The integration gives the detached tracer transaction-relative receipt values and attaches the traces in block order, which `attach_transaction` checks.
+* Morph chain support: `TxType::Morph` (`300`, MorphTx `0x7f` on chain) and `TxType::MorphL1Message` (`301`, `0x7e` on chain), `BlockData.morph_next_l1_msg_index`, `TxEvent.morph_trx_input` / `morph_l1_message_trx_input` and `ReceiptData.morph_trx_output`, copied to the block header, transaction and receipt of the Firehose block (serial and detached paths).
 
 ### Changed
 
+* `TxType` is now `#[repr(u16)]` so Morph types, whose on-chain bytes collide with other networks, can use their protobuf enum values. `TryFrom<u8>` is kept for the byte-sized types, so existing callers compile unchanged; `TxType::X as u8` still works for them.
+* The test invariants exempt the root call's code changes from its ordinal range, like its nonce changes: EIP-7702 delegation code changes are recorded before the root call begins.
 * `Config` is `Clone`.
 * The KECCAK256 preimages of a transaction are recorded in one buffer instead of one allocation each, and the storage-slot filter that runs when the transaction completes looks them up in a sorted list instead of hashing every one of them into a map. On a block of 200 calls hashing 1000 words each, completing the transactions took 15% of the traced execution time before and 6% after. The output is unchanged.
 
