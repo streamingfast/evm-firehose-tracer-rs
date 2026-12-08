@@ -72,6 +72,8 @@ fn morph_header_next_l1_msg_index_and_tx_types() {
         l1_fee: pb_u256(12_345),
         fee_rate: pb_u256(1_000_000_000),
         token_scale: pb_u256(1_000_000),
+        main_call_index: 1,
+        ..Default::default()
     });
 
     let mut tester = TracerTester::new();
@@ -144,6 +146,9 @@ fn morph_header_next_l1_msg_index_and_tx_types() {
             assert_eq!(output.l1_fee, pb_u256(12_345));
             assert_eq!(output.fee_rate, pb_u256(1_000_000_000));
             assert_eq!(output.token_scale, pb_u256(1_000_000));
+            assert_eq!(output.main_call_index, 1);
+            assert_eq!(output.fee_deduction_call_index, 0);
+            assert_eq!(output.fee_refund_call_index, 0);
         });
 }
 
@@ -197,6 +202,7 @@ fn morph_detached_transaction_preserves_morph_fields() {
         l1_fee: pb_u256(5_000),
         fee_rate: None,
         token_scale: None,
+        ..Default::default()
     });
     let trace = detached.on_tx_end_detached(Some(&receipt), None);
 
@@ -213,7 +219,10 @@ fn morph_detached_transaction_preserves_morph_fields() {
     tester.validate(|block| {
         BlockInvariants::assert(block).expect("block invariants hold");
         assert_eq!(
-            block.header.as_ref().and_then(|h| h.morph_next_l1_msg_index),
+            block
+                .header
+                .as_ref()
+                .and_then(|h| h.morph_next_l1_msg_index),
             Some(3)
         );
         let trx = &block.transaction_traces[0];
@@ -221,10 +230,7 @@ fn morph_detached_transaction_preserves_morph_fields() {
             trx.r#type,
             pbeth::transaction_trace::Type::TrxTypeMorph as i32
         );
-        assert_eq!(
-            trx.morph_trx_input.as_ref().map(|i| i.version),
-            Some(2)
-        );
+        assert_eq!(trx.morph_trx_input.as_ref().map(|i| i.version), Some(2));
         assert_eq!(
             trx.receipt
                 .as_ref()

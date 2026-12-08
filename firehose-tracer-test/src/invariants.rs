@@ -646,6 +646,30 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_calls_code_change_must_fall_inside_the_call() {
+        let mut block = valid_block();
+        block.transaction_traces[0].calls.push(pbeth::Call {
+            index: 2,
+            parent_index: 1,
+            depth: 1,
+            call_type: pbeth::CallType::Call as i32,
+            begin_ordinal: 5,
+            end_ordinal: 6,
+            code_changes: vec![pbeth::CodeChange {
+                address: vec![0xaa; 20],
+                new_hash: vec![0x11; 32],
+                new_code: vec![0x60, 0x00],
+                // Inside the parent's [2, 8] range but outside the nested call's own [5, 6].
+                ordinal: 7,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        assert_only_violation(&block, "outside the call's [5, 6] range");
+    }
+
+    #[test]
     fn a_call_pointing_at_a_missing_parent_is_a_violation() {
         let mut block = valid_block();
         block.transaction_traces[0].calls.push(pbeth::Call {
