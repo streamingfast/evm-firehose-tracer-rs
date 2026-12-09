@@ -292,16 +292,17 @@ impl BlockInvariants {
             for (i, change) in call.storage_changes.iter().enumerate() {
                 check(change.ordinal, format!("storage[{i}]"), out);
             }
-            // The root call carries the transaction-level nonce bump, which the tracer orders with
-            // the pre-execution gas buy — that is, *before* the root call begins. Only nested calls
-            // record nonce changes that must fall inside their own range.
+            // The root call carries transaction-level deferred state changes: pre-execution nonce
+            // bumps and EIP-7702 delegation code changes happen *before* the root call begins, and
+            // post-execution selfdestruct cleanups happen *after* it ends. Only nested calls must
+            // record nonce and code changes inside their own [begin_ordinal, end_ordinal] range.
             if call.depth > 0 {
                 for (i, change) in call.nonce_changes.iter().enumerate() {
                     check(change.ordinal, format!("nonce[{i}]"), out);
                 }
-            }
-            for (i, change) in call.code_changes.iter().enumerate() {
-                check(change.ordinal, format!("code[{i}]"), out);
+                for (i, change) in call.code_changes.iter().enumerate() {
+                    check(change.ordinal, format!("code[{i}]"), out);
+                }
             }
         }
     }
@@ -616,6 +617,56 @@ mod tests {
             violations.is_empty(),
             "unexpected violations: {violations:?}"
         );
+    }
+
+    #[test]
+    fn the_root_calls_code_change_may_precede_the_call() {
+        let mut block = valid_block();
+        let tx = &mut block.transaction_traces[0];
+        // Root call runs on [3, 8] while an EIP-7702 delegation code change is recorded at
+        // ordinal 2, between tx.begin_ordinal (1) and call.begin_ordinal (3).
+        tx.calls[0].begin_ordinal = 3;
+        tx.calls[0].storage_changes[0].ordinal = 5;
+        tx.calls[0].logs[0].ordinal = 6;
+        tx.receipt.as_mut().unwrap().logs[0].ordinal = 6;
+        tx.calls[0].code_changes = vec![pbeth::CodeChange {
+            address: vec![0xaa; 20],
+            old_hash: vec![],
+            old_code: vec![],
+            new_hash: vec![0x11; 32],
+            new_code: vec![0xef, 0x01, 0x00],
+            ordinal: 2,
+        }];
+
+        let violations = BlockInvariants::violations(&block);
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
+    }
+
+    #[test]
+    fn a_nested_calls_code_change_must_fall_inside_the_call() {
+        let mut block = valid_block();
+        block.transaction_traces[0].calls.push(pbeth::Call {
+            index: 2,
+            parent_index: 1,
+            depth: 1,
+            call_type: pbeth::CallType::Call as i32,
+            begin_ordinal: 5,
+            end_ordinal: 6,
+            code_changes: vec![pbeth::CodeChange {
+                address: vec![0xaa; 20],
+                new_hash: vec![0x11; 32],
+                new_code: vec![0x60, 0x00],
+                // Inside the parent's [2, 8] range but outside the nested call's own [5, 6].
+                ordinal: 7,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+
+        assert_only_violation(&block, "outside the call's [5, 6] range");
     }
 
     #[test]

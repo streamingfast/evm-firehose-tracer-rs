@@ -74,6 +74,7 @@ pub fn test_block() -> BlockEvent {
         slot_number: None,
         block_access_list_hash: None,
         block_access_list_rlp: None,
+        morph_next_l1_msg_index: None,
     })
 }
 
@@ -100,6 +101,8 @@ pub fn test_legacy_trx() -> TxEvent {
         blob_hashes: vec![],
         set_code_authorizations: vec![],
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -135,6 +138,8 @@ pub fn test_access_list_trx() -> TxEvent {
         blob_hashes: vec![],
         set_code_authorizations: vec![],
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -183,6 +188,8 @@ pub fn test_account_abstraction_trx(phases: Vec<Vec<Address>>) -> TxEvent {
                 .collect(),
             ..Default::default()
         }),
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -218,6 +225,8 @@ pub fn test_dynamic_fee_trx() -> TxEvent {
         blob_hashes: vec![],
         set_code_authorizations: vec![],
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -250,6 +259,8 @@ pub fn test_blob_trx() -> TxEvent {
         ])],
         set_code_authorizations: vec![],
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -310,6 +321,8 @@ pub fn test_set_code_trx() -> TxEvent {
             s,
         }],
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -340,6 +353,8 @@ pub fn test_set_code_trx_with_auth(
         blob_hashes: vec![],
         set_code_authorizations: authorizations,
         account_abstraction_trx_input: None,
+        morph_trx_input: None,
+        morph_l1_message_trx_input: None,
     }
 }
 
@@ -654,6 +669,7 @@ impl TracerTester {
             slot_number: None,
             block_access_list_hash: None,
             block_access_list_rlp: None,
+            morph_next_l1_msg_index: None,
         });
 
         self.tracer.on_genesis_block(block_event, alloc);
@@ -1121,6 +1137,7 @@ impl TracerTester {
             slot_number: None,
             block_access_list_hash: None,
             block_access_list_rlp: None,
+            morph_next_l1_msg_index: None,
         };
 
         let block_event = BlockEvent {

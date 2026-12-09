@@ -66,6 +66,7 @@ fn test_skipped_block_preserves_coinbase() {
         slot_number: None,
         block_access_list_hash: None,
         block_access_list_rlp: None,
+        morph_next_l1_msg_index: None,
     };
 
     let block_event = BlockEvent {
