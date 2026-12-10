@@ -71,6 +71,12 @@ impl CallStack {
         self.index = 0;
         self.depth = 0;
     }
+
+    /// Rewinds the next assigned call index to `last_kept_index` after discarding completed calls
+    /// with `index > last_kept_index`.
+    pub fn rewind_index_to(&mut self, last_kept_index: u32) {
+        self.index = last_kept_index;
+    }
 }
 
 impl Default for CallStack {

@@ -416,23 +416,56 @@ impl BlockInvariants {
             return;
         }
 
+        let morph_main_call_index = (trace.r#type == transaction_trace::Type::TrxTypeMorph as i32)
+            .then(|| {
+                trace
+                    .receipt
+                    .as_ref()
+                    .and_then(|r| r.morph_trx_output.as_ref())
+                    .map(|o| o.main_call_index)
+                    .filter(|&idx| idx > root.index)
+            })
+            .flatten();
+
+        let (status_call, call_label) = if let Some(main_idx) = morph_main_call_index {
+            if root.status_failed || root.status_reverted || root.state_reverted {
+                out.push(Violation {
+                    path: path.to_owned(),
+                    detail: "the synthetic root call of a token-fee MorphTx is failed or reverted"
+                        .to_owned(),
+                });
+            }
+            let Some(main_call) = trace.calls.iter().find(|call| call.index == main_idx) else {
+                out.push(Violation {
+                    path: path.to_owned(),
+                    detail: format!(
+                        "MorphTrxOutput.main_call_index {main_idx} does not match any call"
+                    ),
+                });
+                return;
+            };
+            (main_call, "main call")
+        } else {
+            (root, "root call")
+        };
+
         let succeeded = trace.status == TransactionTraceStatus::Succeeded as i32;
-        if succeeded && (root.status_failed || root.status_reverted) {
+        if succeeded && (status_call.status_failed || status_call.status_reverted) {
             out.push(Violation {
                 path: path.to_owned(),
                 detail: format!(
-                    "status is SUCCEEDED but the root call reports status_failed={} \
+                    "status is SUCCEEDED but the {call_label} reports status_failed={} \
                      status_reverted={}",
-                    root.status_failed, root.status_reverted
+                    status_call.status_failed, status_call.status_reverted
                 ),
             });
         }
 
-        if !succeeded && !root.status_failed && !root.status_reverted {
+        if !succeeded && !status_call.status_failed && !status_call.status_reverted {
             out.push(Violation {
                 path: path.to_owned(),
                 detail: format!(
-                    "status is {} but the root call reports neither failure nor revert",
+                    "status is {} but the {call_label} reports neither failure nor revert",
                     Self::status_name(trace.status)
                 ),
             });
