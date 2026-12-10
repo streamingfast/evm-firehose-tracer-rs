@@ -1059,10 +1059,25 @@ impl Tracer {
         let is_account_abstraction =
             trx.r#type == transaction_trace::Type::TrxTypeAccountAbstraction as i32;
 
-        // Step 2: Get root call for later operations
-        let root_call_reverted = trx
+        // A MorphTx paying with an ERC-20 fee token wraps its fee deduction, main call, and fee
+        // refund under a synthetic root call (`calls[0]`) that is never reverted, pointing
+        // `MorphTrxOutput.main_call_index` at the depth-1 main call.
+        let main_call_pos = (trx.r#type == transaction_trace::Type::TrxTypeMorph as i32)
+            .then(|| {
+                receipt
+                    .and_then(|r| r.morph_trx_output.as_ref())
+                    .map(|o| o.main_call_index)
+                    .filter(|&idx| idx > 0)
+            })
+            .flatten()
+            .and_then(|idx| trx.calls.iter().position(|c| c.index == idx))
+            .unwrap_or(0);
+        let has_wrapped_morph_root = main_call_pos > 0;
+
+        // Step 2: Get main call revert state (root call unless wrapped by Morph token-fee layout)
+        let main_call_reverted = trx
             .calls
-            .first()
+            .get(main_call_pos)
             .map(|c| c.status_reverted)
             .unwrap_or(false);
 
@@ -1125,36 +1140,43 @@ impl Tracer {
         }
 
         // Step 4.5: Reth-specific reconciliation — revm's inspector `call_end` hook
-        // may report the root call as successful even when the transaction actually
+        // may report the main call as successful even when the transaction actually
         // failed (e.g., out-of-gas). In Geth, `OnExit` receives the EVM-level error
         // directly, but revm determines failure at the executor level. When the receipt
-        // says failure but the root call wasn't marked as failed, reconcile here.
+        // says failure but the main call wasn't marked as failed, reconcile here.
         if self.config.chain_client == config::ChainClient::Reth && !is_account_abstraction {
             if let Some(receipt) = receipt {
                 if receipt.status != 1 {
-                    if let Some(root_call) = trx.calls.first_mut() {
-                        if !root_call.status_failed {
-                            root_call.status_failed = true;
-                            root_call.failure_reason = "out of gas".to_string();
+                    if let Some(main_call) = trx.calls.get_mut(main_call_pos) {
+                        if !main_call.status_failed {
+                            main_call.status_failed = true;
+                            main_call.failure_reason = "out of gas".to_string();
                         }
                     }
                 }
             }
         }
 
-        // Step 5: Check if root call reverted (overrides receipt status)
-        if root_call_reverted && !self.block_rules.is_optimism && !is_account_abstraction {
+        // Step 5: Check if main call reverted (overrides receipt status)
+        if main_call_reverted && !self.block_rules.is_optimism && !is_account_abstraction {
             trx.status =
                 crate::pb::sf::ethereum::r#type::v2::TransactionTraceStatus::Reverted as i32;
         }
 
-        // Step 6: Copy root call's return data to transaction
-        if let Some(root_call) = trx.calls.first() {
-            trx.return_data = root_call.return_data.clone();
+        // Step 6: Copy main call's return data (and deployed CREATE address when wrapped) to transaction
+        if let Some(main_call) = trx.calls.get(main_call_pos) {
+            trx.return_data = main_call.return_data.clone();
+            if has_wrapped_morph_root
+                && main_call.call_type
+                    == crate::pb::sf::ethereum::r#type::v2::CallType::Create as i32
+                && trx.to.is_empty()
+            {
+                trx.to = main_call.address.clone();
+            }
         }
 
         // Step 7: Populate StateReverted for all calls
-        if is_account_abstraction {
+        if is_account_abstraction || has_wrapped_morph_root {
             if let Some(root_call) = trx.calls.first_mut() {
                 root_call.status_failed = false;
                 root_call.status_reverted = false;
@@ -2564,6 +2586,39 @@ impl Tracer {
     /// (before `on_block_start` or after `on_block_end`).
     pub fn block_mut(&mut self) -> Option<&mut Block> {
         self.block.as_mut()
+    }
+
+    /// Returns the 1-based `Call.index` of the call currently at the top of the active call stack,
+    /// or `None` when no call is open.
+    pub fn active_call_index(&self) -> Option<u32> {
+        self.call_stack.peek().map(|call| call.index)
+    }
+
+    /// Discards completed calls of the current transaction with `Call.index >= from_call_index`
+    /// and rewinds the call-index counter so subsequent calls stay contiguous.
+    ///
+    /// Used when a protocol post-execution frame (such as a Morph Call-Mode fee refund) fails and
+    /// is swallowed by the protocol without taking effect: the failed frame and its subcalls must
+    /// not appear in `TransactionTrace.calls`. Panics if an active call on the stack has
+    /// `index >= from_call_index`.
+    pub fn discard_completed_calls_from(&mut self, from_call_index: u32) {
+        assert!(
+            from_call_index > 0,
+            "discard_completed_calls_from requires a 1-based call index"
+        );
+        if let Some(active) = self.call_stack.peek() {
+            assert!(
+                active.index < from_call_index,
+                "cannot discard active call #{} (from_call_index={from_call_index})",
+                active.index
+            );
+        }
+        if let Some(trx) = &mut self.transaction {
+            trx.calls.retain(|call| call.index < from_call_index);
+        }
+        self.transaction_keccak_preimages
+            .discard_from(from_call_index);
+        self.call_stack.rewind_index_to(from_call_index - 1);
     }
 
     /// Records the receipt values of the current account abstraction transaction
