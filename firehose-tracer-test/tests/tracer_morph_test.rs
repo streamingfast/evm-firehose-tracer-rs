@@ -289,31 +289,45 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
         None,
     );
     // call#1: synthetic wrapper root (depth 0, executed_code = false, never reverted)
-    tester
-        .tracer
-        .on_call_enter(0, 0xf1, alice_addr(), bob_addr(), &[0xca, 0xfe], 100_000, U256::ZERO);
+    tester.tracer.on_call_enter(
+        0,
+        0xf1,
+        alice_addr(),
+        bob_addr(),
+        &[0xca, 0xfe],
+        100_000,
+        U256::ZERO,
+    );
     tester.tracer.on_nonce_change(alice_addr(), 3, 4);
 
     // call#2: Call-mode fee deduction (depth 1) emitting a surviving Transfer log
-    tester
-        .tracer
-        .on_call_enter(1, 0xf1, alice_addr(), token_addr, &[0xa9, 0x05], 50_000, U256::ZERO);
-    tester
-        .tracer
-        .on_opcode(0, 0xa3, 50_000, 375, &[], 1, None);
+    tester.tracer.on_call_enter(
+        1,
+        0xf1,
+        alice_addr(),
+        token_addr,
+        &[0xa9, 0x05],
+        50_000,
+        U256::ZERO,
+    );
+    tester.tracer.on_opcode(0, 0xa3, 50_000, 375, &[], 1, None);
     tester
         .tracer
         .on_log(token_addr, &[transfer_topic], &[0x01], 0);
     tester.tracer.on_call_exit(1, &[0x01], 10_000, None, false);
 
     // call#3: Main call (depth 1) reverting with revert data and a reverted log
-    tester
-        .tracer
-        .on_call_enter(1, 0xf1, alice_addr(), bob_addr(), &[0xca, 0xfe], 79_000, U256::ZERO);
+    tester.tracer.on_call_enter(
+        1,
+        0xf1,
+        alice_addr(),
+        bob_addr(),
+        &[0xca, 0xfe],
+        79_000,
+        U256::ZERO,
+    );
     assert_eq!(tester.tracer.active_call_index(), Some(3));
-    tester
-        .tracer
-        .on_opcode(0, 0xfd, 79_000, 0, &[], 1, None);
+    tester.tracer.on_opcode(0, 0xfd, 79_000, 0, &[], 1, None);
     tester
         .tracer
         .on_log(bob_addr(), &[hash32(0xbb)], &[0xff], 1);
@@ -324,14 +338,26 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
 
     // Simulate a reverted Call-Mode refund attempt with a nested proxy DELEGATECALL that is
     // discarded before a subsequent call, leaving indices contiguous.
-    tester
-        .tracer
-        .on_call_enter(1, 0xf1, miner_addr(), token_addr, &[0xa9, 0x05], 50_000, U256::ZERO);
+    tester.tracer.on_call_enter(
+        1,
+        0xf1,
+        miner_addr(),
+        token_addr,
+        &[0xa9, 0x05],
+        50_000,
+        U256::ZERO,
+    );
     let failed_refund_idx = tester.tracer.active_call_index().expect("active call");
     assert_eq!(failed_refund_idx, 4);
-    tester
-        .tracer
-        .on_call_enter(2, 0xf4, token_addr, bob_addr(), &[0xa9, 0x05], 45_000, U256::ZERO);
+    tester.tracer.on_call_enter(
+        2,
+        0xf4,
+        token_addr,
+        bob_addr(),
+        &[0xa9, 0x05],
+        45_000,
+        U256::ZERO,
+    );
     tester
         .tracer
         .on_call_exit(2, &[], 1_000, Some(&revert_err), true);
@@ -401,13 +427,25 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
         },
         None,
     );
-    tester
-        .tracer
-        .on_call_enter(0, 0xf1, alice_addr(), Address::ZERO, &[0x60, 0x00], 80_000, U256::ZERO);
+    tester.tracer.on_call_enter(
+        0,
+        0xf1,
+        alice_addr(),
+        Address::ZERO,
+        &[0x60, 0x00],
+        80_000,
+        U256::ZERO,
+    );
     tester.tracer.on_nonce_change(alice_addr(), 4, 5);
-    tester
-        .tracer
-        .on_call_enter(1, 0xf0, alice_addr(), deployed_addr, &[0x60, 0x00], 27_000, U256::ZERO);
+    tester.tracer.on_call_enter(
+        1,
+        0xf0,
+        alice_addr(),
+        deployed_addr,
+        &[0x60, 0x00],
+        27_000,
+        U256::ZERO,
+    );
     tester.tracer.on_call_exit(1, &[], 27_000, None, false);
     tester.tracer.on_call_exit(0, &[], 80_000, None, false);
 
@@ -422,7 +460,8 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
     tester.tracer.on_block_end(None);
 
     tester.validate(|block| {
-        BlockInvariants::assert(block).expect("block invariants hold for wrapped Morph token-fee txs");
+        BlockInvariants::assert(block)
+            .expect("block invariants hold for wrapped Morph token-fee txs");
 
         let trx0 = &block.transaction_traces[0];
         assert_eq!(
@@ -433,9 +472,15 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
         assert_eq!(trx0.return_data, vec![0xde, 0xad]);
         assert!(!trx0.calls[0].status_failed && !trx0.calls[0].state_reverted);
         assert!(!trx0.calls[0].executed_code);
-        assert!(!trx0.calls[1].state_reverted, "fee deduction survives main call revert");
+        assert!(
+            !trx0.calls[1].state_reverted,
+            "fee deduction survives main call revert"
+        );
         assert!(trx0.calls[2].state_reverted, "main call is reverted");
-        assert!(!trx0.calls[3].state_reverted, "fee refund survives main call revert");
+        assert!(
+            !trx0.calls[3].state_reverted,
+            "fee refund survives main call revert"
+        );
         assert!(!trx0.calls[3].executed_code);
         assert_eq!(
             trx0.calls[3]
@@ -448,9 +493,112 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
 
         let trx1 = &block.transaction_traces[1];
         assert_eq!(trx1.status, pbeth::TransactionTraceStatus::Failed as i32);
-        assert_eq!(trx1.to, deployed_addr.as_slice(), "wrapped CREATE patches trx.to");
+        assert_eq!(
+            trx1.to,
+            deployed_addr.as_slice(),
+            "wrapped CREATE patches trx.to"
+        );
         assert!(!trx1.calls[0].status_failed && !trx1.calls[0].state_reverted);
         assert!(trx1.calls[1].status_failed && trx1.calls[1].state_reverted);
         assert_eq!(trx1.calls[1].failure_reason, "out of gas");
+    });
+}
+
+#[test]
+fn morph_token_fee_wrapped_root_succeeds_without_fee_refund() {
+    use alloy_primitives::Address;
+
+    let token_addr = Address::repeat_byte(0x22);
+    let mut tester = TracerTester::new_reth();
+    tester.tracer.on_block_start(BlockEvent::new(BlockData {
+        number: 51,
+        hash: hash32(51),
+        parent_hash: hash32(50),
+        coinbase: Address::ZERO,
+        gas_limit: 30_000_000,
+        time: 1_704_067_200,
+        base_fee: Some(U256::from(1_000_000u64)),
+        morph_next_l1_msg_index: Some(0),
+        ..Default::default()
+    }));
+    tester.tracer.on_tx_start(
+        TxEvent {
+            tx_type: TxType::Morph,
+            hash: hash32(0xb1),
+            from: alice_addr(),
+            to: Some(bob_addr()),
+            gas: 100_000,
+            max_fee_per_gas: Some(U256::from(2_000_000u64)),
+            max_priority_fee_per_gas: Some(U256::from(500_000u64)),
+            nonce: 3,
+            index: 0,
+            morph_trx_input: Some(pbeth::MorphTrxInput {
+                version: 1,
+                fee_token_id: 1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        None,
+    );
+    // call#1 synthetic root, call#2 fee deduction, call#3 main; no fee refund (index 0).
+    tester.tracer.on_call_enter(
+        0,
+        0xf1,
+        alice_addr(),
+        bob_addr(),
+        &[0xca, 0xfe],
+        100_000,
+        U256::ZERO,
+    );
+    tester.tracer.on_nonce_change(alice_addr(), 3, 4);
+    tester.tracer.on_call_enter(
+        1,
+        0xf1,
+        alice_addr(),
+        token_addr,
+        &[0xa9, 0x05],
+        50_000,
+        U256::ZERO,
+    );
+    tester.tracer.on_call_exit(1, &[0x01], 10_000, None, false);
+    tester.tracer.on_call_enter(
+        1,
+        0xf1,
+        alice_addr(),
+        bob_addr(),
+        &[0xca, 0xfe],
+        79_000,
+        U256::ZERO,
+    );
+    tester
+        .tracer
+        .on_call_exit(1, &[0xbe, 0xef], 5_000, None, false);
+    tester.tracer.on_call_exit(0, &[], 26_000, None, false);
+
+    let mut receipt = ReceiptData::new(0, 26_000, 1, 26_000);
+    receipt.morph_trx_output = Some(pbeth::MorphTrxOutput {
+        fee_deduction_call_index: 2,
+        main_call_index: 3,
+        fee_refund_call_index: 0,
+        ..Default::default()
+    });
+    tester.tracer.on_tx_end(Some(&receipt), None);
+    tester.tracer.on_block_end(None);
+
+    tester.validate(|block| {
+        BlockInvariants::assert(block).expect("block invariants hold");
+        let trx = &block.transaction_traces[0];
+        assert_eq!(trx.status, pbeth::TransactionTraceStatus::Succeeded as i32);
+        assert_eq!(
+            trx.return_data,
+            vec![0xbe, 0xef],
+            "return data comes from the main call"
+        );
+        assert_eq!(trx.calls.len(), 3);
+        assert!(trx
+            .calls
+            .iter()
+            .all(|c| !c.state_reverted && !c.status_failed));
     });
 }

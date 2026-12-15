@@ -3,6 +3,13 @@
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+* Morph token-fee `MorphTx` layout: when `MorphTrxOutput.main_call_index` points past the root call, the root is treated as a synthetic, never-reverted wrapper around `[FeeDeduct?, Main, FeeRefund?]`. The transaction status, return data and CREATE `to` come from the main call, and the fee calls keep `state_reverted = false` when the main call reverts. Single-root MorphTx and other chains are unchanged. The test invariants check the main call against the wrapped layout (status, existence, direct child of the root).
+* `Tracer::active_call_index` returns the index of the call on top of the call stack, and `Tracer::discard_completed_calls_from` drops completed calls (and their keccak preimages) from an index and rewinds the call counter, for protocol frames such as a failed Call-mode fee refund that the protocol swallows.
+
 ## v5.8.0
 
 ### Added
