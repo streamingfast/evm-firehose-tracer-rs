@@ -403,6 +403,7 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
         main_call_index: 3,
         fee_refund_call_index: 4,
     });
+    receipt0.wrapped_main_call_index = Some(3);
     tester.tracer.on_tx_end(Some(&receipt0), None);
 
     // Tx 1: Wrapped CREATE MorphTx where Reth reports receipt status=0 without call error (Step 4.5
@@ -456,6 +457,7 @@ fn morph_token_fee_wrapped_root_keeps_fee_transfers_on_main_call_revert_and_reth
         main_call_index: 2,
         ..Default::default()
     });
+    receipt1.wrapped_main_call_index = Some(2);
     tester.tracer.on_tx_end(Some(&receipt1), None);
     tester.tracer.on_block_end(None);
 
@@ -583,6 +585,7 @@ fn morph_token_fee_wrapped_root_succeeds_without_fee_refund() {
         fee_refund_call_index: 0,
         ..Default::default()
     });
+    receipt.wrapped_main_call_index = Some(3);
     tester.tracer.on_tx_end(Some(&receipt), None);
     tester.tracer.on_block_end(None);
 

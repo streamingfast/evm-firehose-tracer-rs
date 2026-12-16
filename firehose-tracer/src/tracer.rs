@@ -483,6 +483,7 @@ impl Tracer {
             blob_gas_price: None,
             state_root: Some(block_root.0.to_vec().into()),
             morph_trx_output: None,
+            wrapped_main_call_index: None,
         };
 
         self.on_tx_end(Some(&receipt), None);
@@ -1059,20 +1060,15 @@ impl Tracer {
         let is_account_abstraction =
             trx.r#type == transaction_trace::Type::TrxTypeAccountAbstraction as i32;
 
-        // A MorphTx paying with an ERC-20 fee token wraps its fee deduction, main call, and fee
-        // refund under a synthetic root call (`calls[0]`) that is never reverted, pointing
-        // `MorphTrxOutput.main_call_index` at the depth-1 main call.
-        let main_call_pos = (trx.r#type == transaction_trace::Type::TrxTypeMorph as i32)
-            .then(|| {
-                receipt
-                    .and_then(|r| r.morph_trx_output.as_ref())
-                    .map(|o| o.main_call_index)
-                    .filter(|&idx| idx > 0)
-            })
-            .flatten()
+        // A transaction whose integration reports `wrapped_main_call_index` (a Morph token-fee
+        // transaction) wraps its real execution under a synthetic root call (`calls[0]`) that is
+        // never reverted. Status, return data and CREATE `to` come from the main call.
+        let main_call_pos = receipt
+            .and_then(|r| r.wrapped_main_call_index)
+            .filter(|&idx| idx > 0)
             .and_then(|idx| trx.calls.iter().position(|c| c.index == idx))
             .unwrap_or(0);
-        let has_wrapped_morph_root = main_call_pos > 0;
+        let has_wrapped_root = main_call_pos > 0;
 
         // Step 2: Get main call revert state (root call unless wrapped by Morph token-fee layout)
         let main_call_reverted = trx
@@ -1166,7 +1162,7 @@ impl Tracer {
         // Step 6: Copy main call's return data (and deployed CREATE address when wrapped) to transaction
         if let Some(main_call) = trx.calls.get(main_call_pos) {
             trx.return_data = main_call.return_data.clone();
-            if has_wrapped_morph_root
+            if has_wrapped_root
                 && main_call.call_type
                     == crate::pb::sf::ethereum::r#type::v2::CallType::Create as i32
                 && trx.to.is_empty()
@@ -1176,7 +1172,7 @@ impl Tracer {
         }
 
         // Step 7: Populate StateReverted for all calls
-        if is_account_abstraction || has_wrapped_morph_root {
+        if is_account_abstraction || has_wrapped_root {
             if let Some(root_call) = trx.calls.first_mut() {
                 root_call.status_failed = false;
                 root_call.status_reverted = false;
