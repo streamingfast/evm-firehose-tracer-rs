@@ -416,23 +416,65 @@ impl BlockInvariants {
             return;
         }
 
+        let morph_main_call_index = (trace.r#type == transaction_trace::Type::TrxTypeMorph as i32)
+            .then(|| {
+                trace
+                    .receipt
+                    .as_ref()
+                    .and_then(|r| r.morph_trx_output.as_ref())
+                    .map(|o| o.main_call_index)
+                    .filter(|&idx| idx > root.index)
+            })
+            .flatten();
+
+        let (status_call, call_label) = if let Some(main_idx) = morph_main_call_index {
+            if root.status_failed || root.status_reverted || root.state_reverted {
+                out.push(Violation {
+                    path: path.to_owned(),
+                    detail: "the synthetic root call of a token-fee MorphTx is failed or reverted"
+                        .to_owned(),
+                });
+            }
+            let Some(main_call) = trace.calls.iter().find(|call| call.index == main_idx) else {
+                out.push(Violation {
+                    path: path.to_owned(),
+                    detail: format!(
+                        "MorphTrxOutput.main_call_index {main_idx} does not match any call"
+                    ),
+                });
+                return;
+            };
+            if main_call.parent_index != root.index {
+                out.push(Violation {
+                    path: path.to_owned(),
+                    detail: format!(
+                        "MorphTrxOutput.main_call_index {main_idx} is not a direct child of the \
+                         synthetic root call"
+                    ),
+                });
+            }
+            (main_call, "main call")
+        } else {
+            (root, "root call")
+        };
+
         let succeeded = trace.status == TransactionTraceStatus::Succeeded as i32;
-        if succeeded && (root.status_failed || root.status_reverted) {
+        if succeeded && (status_call.status_failed || status_call.status_reverted) {
             out.push(Violation {
                 path: path.to_owned(),
                 detail: format!(
-                    "status is SUCCEEDED but the root call reports status_failed={} \
+                    "status is SUCCEEDED but the {call_label} reports status_failed={} \
                      status_reverted={}",
-                    root.status_failed, root.status_reverted
+                    status_call.status_failed, status_call.status_reverted
                 ),
             });
         }
 
-        if !succeeded && !root.status_failed && !root.status_reverted {
+        if !succeeded && !status_call.status_failed && !status_call.status_reverted {
             out.push(Violation {
                 path: path.to_owned(),
                 detail: format!(
-                    "status is {} but the root call reports neither failure nor revert",
+                    "status is {} but the {call_label} reports neither failure nor revert",
                     Self::status_name(trace.status)
                 ),
             });
@@ -773,6 +815,83 @@ mod tests {
         block.transaction_traces[0].status = pbeth::TransactionTraceStatus::Failed as i32;
 
         assert_only_violation(&block, "reports neither failure nor revert");
+    }
+
+    /// `valid_block` rewritten as a token-fee MorphTx: the call is the synthetic root and a
+    /// depth-1 main call (index 2) is what `MorphTrxOutput.main_call_index` points at.
+    fn wrapped_morph_block() -> pbeth::Block {
+        let mut block = valid_block();
+        let trx = &mut block.transaction_traces[0];
+        trx.r#type = pbeth::transaction_trace::Type::TrxTypeMorph as i32;
+        trx.receipt.as_mut().unwrap().morph_trx_output = Some(pbeth::MorphTrxOutput {
+            main_call_index: 2,
+            ..Default::default()
+        });
+        trx.calls.push(pbeth::Call {
+            index: 2,
+            parent_index: 1,
+            depth: 1,
+            call_type: pbeth::CallType::Call as i32,
+            begin_ordinal: 5,
+            end_ordinal: 6,
+            ..Default::default()
+        });
+        block
+    }
+
+    #[test]
+    fn a_wrapped_morph_block_takes_its_status_from_the_main_call() {
+        let violations = BlockInvariants::violations(&wrapped_morph_block());
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
+
+        let mut block = wrapped_morph_block();
+        let trx = &mut block.transaction_traces[0];
+        trx.status = pbeth::TransactionTraceStatus::Reverted as i32;
+        trx.calls[1].status_failed = true;
+        trx.calls[1].status_reverted = true;
+        trx.calls[1].state_reverted = true;
+        let violations = BlockInvariants::violations(&block);
+        assert!(
+            violations.is_empty(),
+            "unexpected violations: {violations:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_synthetic_morph_root_is_a_violation() {
+        let mut block = wrapped_morph_block();
+        block.transaction_traces[0].calls[0].status_failed = true;
+
+        assert_only_violation(
+            &block,
+            "synthetic root call of a token-fee MorphTx is failed",
+        );
+    }
+
+    #[test]
+    fn a_dangling_morph_main_call_index_is_a_violation() {
+        let mut block = wrapped_morph_block();
+        block.transaction_traces[0]
+            .receipt
+            .as_mut()
+            .unwrap()
+            .morph_trx_output
+            .as_mut()
+            .unwrap()
+            .main_call_index = 9;
+
+        assert_only_violation(&block, "does not match any call");
+    }
+
+    #[test]
+    fn a_morph_main_call_that_is_not_a_child_of_the_root_is_a_violation() {
+        let mut block = wrapped_morph_block();
+        block.transaction_traces[0].calls[1].parent_index = 0;
+
+        assert_only_violation(&block, "not a direct child of the synthetic root call");
     }
 
     #[test]

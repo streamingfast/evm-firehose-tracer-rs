@@ -345,6 +345,12 @@ pub struct ReceiptData {
     pub blob_gas_price: Option<U256>, // EIP-4844: Price per unit of blob gas
     pub state_root: Option<Bytes>, // State root after transaction execution (for genesis blocks and pre-Byzantium)
     pub morph_trx_output: Option<MorphTrxOutput>, // Morph-specific receipt fields (L1 fee, fee token rate/scale)
+    /// 1-based `Call.index` of the call that actually executed the transaction, when `calls[0]`
+    /// is only a synthetic wrapper (never failed or reverted, `executed_code = false`) around
+    /// it, as for a Morph token-fee transaction. The transaction status, return data and CREATE
+    /// `to` come from that call. `None` (or an index that matches no call, or the root's own
+    /// index) keeps the single-root layout.
+    pub wrapped_main_call_index: Option<u32>,
 }
 
 impl Default for ReceiptData {
@@ -360,6 +366,7 @@ impl Default for ReceiptData {
             blob_gas_price: None,
             state_root: None,
             morph_trx_output: None,
+            wrapped_main_call_index: None,
         }
     }
 }
@@ -512,6 +519,7 @@ impl ReceiptData {
             blob_gas_price: None,
             state_root: None,
             morph_trx_output: None,
+            wrapped_main_call_index: None,
         }
     }
 

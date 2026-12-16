@@ -81,6 +81,12 @@ impl RecordedPreimages {
         self.bytes.clear();
     }
 
+    /// Drops preimages recorded by calls with `call_index >= from_call_index`.
+    pub(crate) fn discard_from(&mut self, from_call_index: u32) {
+        self.entries
+            .retain(|entry| entry.call_index < from_call_index);
+    }
+
     fn preimage(&self, entry: &RecordedPreimage) -> &[u8] {
         &self.bytes[entry.start..entry.start + entry.len]
     }
